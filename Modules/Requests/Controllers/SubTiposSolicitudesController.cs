@@ -16,13 +16,15 @@ namespace Modules.Requests.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Listar([FromQuery] int? idTipoSolicitud = null)
+        public async Task<IActionResult> Listar(
+            [FromQuery] int? idTipoSolicitud = null,
+            [FromQuery] bool soloActivos = false)
         {
             try
             {
                 var lista = idTipoSolicitud.HasValue
-                    ? await _subTipoSolicitudService.ObtenerPorIdTipoSolicitudAsync(idTipoSolicitud.Value)
-                    : await _subTipoSolicitudService.ObtenerTodosAsync();
+                    ? await _subTipoSolicitudService.ObtenerPorIdTipoSolicitudAsync(idTipoSolicitud.Value, soloActivos)
+                    : await _subTipoSolicitudService.ObtenerTodosAsync(soloActivos);
 
                 return Ok(lista);
             }
@@ -53,6 +55,49 @@ namespace Modules.Requests.Controllers
             catch (Exception ex)
             {
                 return StatusCode(500, new { mensaje = "Ocurrió un error al crear el subtipo de solicitud.", detalle = ex.Message });
+            }
+        }
+
+        [HttpPut("actualizar")]
+        public async Task<IActionResult> Actualizar([FromBody] ActualizarSubTipoSolicitudDto dto)
+        {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ModelState);
+            }
+
+            try
+            {
+                var actualizado = await _subTipoSolicitudService.ActualizarSubTipoSolicitudAsync(dto);
+                if (!actualizado)
+                {
+                    return BadRequest(new { mensaje = "No se pudo actualizar el subtipo de solicitud. Verifica que el registro y el tipo existan y que el nombre no esté duplicado." });
+                }
+
+                return Ok(new { mensaje = "Subtipo de solicitud actualizado exitosamente." });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { mensaje = "Ocurrió un error al actualizar el subtipo de solicitud.", detalle = ex.Message });
+            }
+        }
+
+        [HttpPatch("{id:int}/estado")]
+        public async Task<IActionResult> CambiarEstado(int id, [FromQuery] string estado = "Inactivo")
+        {
+            try
+            {
+                var cambiado = await _subTipoSolicitudService.CambiarEstadoAsync(id, estado);
+                if (!cambiado)
+                {
+                    return BadRequest(new { mensaje = "No se pudo cambiar el estado. Verifica el ID del subtipo y que el estado sea válido ('Activo' o 'Inactivo')." });
+                }
+
+                return Ok(new { mensaje = $"Estado actualizado a '{estado}' exitosamente." });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { mensaje = "Ocurrió un error al cambiar el estado del subtipo de solicitud.", detalle = ex.Message });
             }
         }
 

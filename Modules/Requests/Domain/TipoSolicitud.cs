@@ -16,6 +16,10 @@ namespace Modules.Requests.Domain
         [Column("nombre")]
         public string Nombre { get; set; } = string.Empty;
 
+        [Required, MaxLength(50)]
+        [Column("estado")]
+        public string Estado { get; set; } = "Activo";
+
         [MaxLength(250)]
         [Column("descripcion")]
         public string? Descripcion { get; set; }

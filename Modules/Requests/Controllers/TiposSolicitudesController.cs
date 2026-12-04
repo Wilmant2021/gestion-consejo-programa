@@ -16,16 +16,35 @@ namespace Modules.Requests.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Listar()
+        public async Task<IActionResult> Listar([FromQuery] bool soloActivos = false)
         {
             try
             {
-                var lista = await _tipoSolicitudService.ObtenerTodosAsync();
+                var lista = await _tipoSolicitudService.ObtenerTodosAsync(soloActivos);
                 return Ok(lista);
             }
             catch (Exception ex)
             {
                 return StatusCode(500, new { mensaje = "Ocurrió un error al consultar los tipos de solicitud.", detalle = ex.Message });
+            }
+        }
+
+        [HttpGet("{id:int}")]
+        public async Task<IActionResult> ObtenerPorId(int id)
+        {
+            try
+            {
+                var tipo = await _tipoSolicitudService.ObtenerPorIdAsync(id);
+                if (tipo == null)
+                {
+                    return NotFound(new { mensaje = "No se encontró el tipo de solicitud." });
+                }
+
+                return Ok(tipo);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { mensaje = "Ocurrió un error al consultar el tipo de solicitud.", detalle = ex.Message });
             }
         }
 
@@ -50,6 +69,49 @@ namespace Modules.Requests.Controllers
             catch (Exception ex)
             {
                 return StatusCode(500, new { mensaje = "Ocurrió un error al crear el tipo de solicitud.", detalle = ex.Message });
+            }
+        }
+
+        [HttpPut("actualizar")]
+        public async Task<IActionResult> Actualizar([FromBody] ActualizarTipoSolicitudDto dto)
+        {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ModelState);
+            }
+
+            try
+            {
+                var actualizado = await _tipoSolicitudService.ActualizarTipoSolicitudAsync(dto);
+                if (!actualizado)
+                {
+                    return BadRequest(new { mensaje = "No se pudo actualizar el tipo de solicitud. Verifica que exista y que el nombre no esté duplicado." });
+                }
+
+                return Ok(new { mensaje = "Tipo de solicitud actualizado exitosamente." });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { mensaje = "Ocurrió un error al actualizar el tipo de solicitud.", detalle = ex.Message });
+            }
+        }
+
+        [HttpPatch("{id:int}/estado")]
+        public async Task<IActionResult> CambiarEstado(int id, [FromQuery] string estado = "Inactivo")
+        {
+            try
+            {
+                var cambiado = await _tipoSolicitudService.CambiarEstadoAsync(id, estado);
+                if (!cambiado)
+                {
+                    return BadRequest(new { mensaje = "No se pudo cambiar el estado. Verifica el ID y que el estado sea 'Activo' o 'Inactivo'." });
+                }
+
+                return Ok(new { mensaje = $"Estado actualizado a '{estado}' exitosamente." });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { mensaje = "Ocurrió un error al cambiar el estado del tipo de solicitud.", detalle = ex.Message });
             }
         }
 

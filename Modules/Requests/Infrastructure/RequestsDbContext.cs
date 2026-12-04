@@ -33,8 +33,14 @@ namespace Plataforma.Modules.Requests.Infrastructure
                     .IsRequired()
                     .HasMaxLength(100);
 
+                entity.Property(e => e.Estado)
+                    .HasColumnName("estado")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasDefaultValue("Activo");
+
                 entity.Property(e => e.Descripcion)
-                    .HasColumnName("drescripcion")
+                    .HasColumnName("descripcion")
                     .HasMaxLength(500);
 
                 // Relación uno a muchos: un TipoSolicitud tiene varios SubTipos
@@ -54,13 +60,19 @@ namespace Plataforma.Modules.Requests.Infrastructure
                     .HasColumnName("id_sub_tipo_solicitud");
 
                 entity.Property(e => e.IdTipoSolicitud)
-                    .HasColumnName("id_tipo_soliciud")
+                    .HasColumnName("id_tipo_solicitud")
                     .IsRequired();
 
                 entity.Property(e => e.Nombre)
                     .HasColumnName("nombre")
                     .IsRequired()
                     .HasMaxLength(100);
+
+                entity.Property(e => e.Estado)
+                    .HasColumnName("estado")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasDefaultValue("Activo");
 
                 entity.Property(e => e.Descripcion)
                     .HasColumnName("descripcion")

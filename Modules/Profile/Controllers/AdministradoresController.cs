@@ -27,6 +27,17 @@ namespace Modules.Profile.Controllers
             _estudianteService = estudianteService;
         }
 
+        // --- GESTIÓN DE USUARIOS ---
+        [HttpGet("usuarios")]
+        public async Task<ActionResult<List<UsuarioListaResponseDto>>> ObtenerUsuarios(
+            [FromQuery] string? busqueda = null,
+            [FromQuery] int? rolId = null,
+            [FromQuery] string? estado = null)
+        {
+            var usuarios = await _usuarioService.ObtenerUsuariosAsync(busqueda, rolId, estado);
+            return Ok(usuarios);
+        }
+
         // --- GESTIÓN DE ESTADOS DE USUARIO ---
 
         [HttpPatch("usuarios/{id}/inactivar")]

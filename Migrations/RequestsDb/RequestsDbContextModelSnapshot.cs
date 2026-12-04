@@ -36,9 +36,17 @@ namespace gestionConsejoProgramaWeb.Migrations.RequestsDb
                         .HasColumnType("nvarchar(500)")
                         .HasColumnName("descripcion");
 
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasDefaultValue("Activo")
+                        .HasColumnName("estado");
+
                     b.Property<int>("IdTipoSolicitud")
                         .HasColumnType("int")
-                        .HasColumnName("id_tipo_soliciud");
+                        .HasColumnName("id_tipo_solicitud");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
@@ -65,7 +73,15 @@ namespace gestionConsejoProgramaWeb.Migrations.RequestsDb
                     b.Property<string>("Descripcion")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)")
-                        .HasColumnName("drescripcion");
+                        .HasColumnName("descripcion");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasDefaultValue("Activo")
+                        .HasColumnName("estado");
 
                     b.Property<string>("Nombre")
                         .IsRequired()

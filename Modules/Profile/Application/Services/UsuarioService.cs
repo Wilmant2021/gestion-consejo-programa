@@ -15,6 +15,92 @@ namespace Modules.Profile.Application.Services
             _context = context;
         }
 
+        public async Task<PaginaResultadoDto<UsuarioListaResponseDto>> ObtenerUsuariosAsync(
+            string? busqueda = null,
+            int? rolId = null,
+            string? estado = null,
+            int pageNumber = 1,
+            int pageSize = 20)
+        {
+            int paginaSegura = pageNumber < 1 ? 1 : pageNumber;
+            int tamanoSeguro = pageSize < 1 ? 20 : Math.Min(pageSize, 100);
+
+            var query = _context.Usuarios
+                .AsNoTracking()
+                .AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(busqueda))
+            {
+                string filtro = busqueda.Trim().ToLower();
+                query = query.Where(u =>
+                    u.Nombre.ToLower().Contains(filtro) ||
+                    (u.SegundoNombre != null && u.SegundoNombre.ToLower().Contains(filtro)) ||
+                    u.Apellido.ToLower().Contains(filtro) ||
+                    (u.SegundoApellido != null && u.SegundoApellido.ToLower().Contains(filtro)) ||
+                    u.CorreoInstitucional.ToLower().Contains(filtro));
+            }
+
+            if (rolId.HasValue)
+            {
+                query = query.Where(u => u.UsuarioRoles.Any(ur => ur.IdRol == rolId.Value));
+            }
+
+            if (!string.IsNullOrWhiteSpace(estado))
+            {
+                string estadoNormalizado = estado.Trim().ToLower();
+                query = query.Where(u => u.Estado.ToLower() == estadoNormalizado);
+            }
+
+            int totalCount = await query.CountAsync();
+
+            var items = await query
+                .OrderBy(u => u.Apellido)
+                .ThenBy(u => u.Nombre)
+                .ThenBy(u => u.IdUsuario)
+                .Skip((paginaSegura - 1) * tamanoSeguro)
+                .Take(tamanoSeguro)
+                .Select(u => new UsuarioListaResponseDto
+                {
+                    IdUsuario = u.IdUsuario,
+                    IdentityProviderId = u.IdentityProviderId,
+                    Nombre = u.Nombre,
+                    SegundoNombre = string.IsNullOrWhiteSpace(u.SegundoNombre) ? null : u.SegundoNombre,
+                    Apellido = u.Apellido,
+                    SegundoApellido = string.IsNullOrWhiteSpace(u.SegundoApellido) ? null : u.SegundoApellido,
+                    CorreoInstitucional = u.CorreoInstitucional,
+                    Estado = u.Estado,
+                    RolesYProgramas = u.UsuarioRoles.Select(ur => new RolProgramaResponseDto
+                    {
+                        RolId = ur.IdRol,
+                        RolNombre = ur.Rol != null ? ur.Rol.RolNombre : string.Empty,
+                        ProgramaId = ur.IdPrograma,
+                        ProgramaNombre = ur.Programa != null ? ur.Programa.Nombre : null
+                    }).ToList(),
+                    ProgramasEstudiante = _context.EstudianteProgramas
+                        .Where(ep => ep.Estudiante != null && ep.Estudiante.IdUsuario == u.IdUsuario)
+                        .Select(ep => new ProgramaEstudianteResumenDto
+                        {
+                            IdEstudiantePrograma = ep.IdEstudiantePrograma,
+                            IdPrograma = ep.IdPrograma,
+                            ProgramaNombre = ep.Programa != null ? ep.Programa.Nombre : string.Empty,
+                            CodigoEstudiantil = ep.CodigoEstudiantil,
+                            Semestre = ep.Semestre,
+                            SituacionAcademica = ep.SituacionAcademica,
+                            PorcentajeCreditosAprobados = ep.PorcentajeCreditosAprobados,
+                            PlanEstudio = ep.PlanEstudio
+                        }).ToList()
+                })
+                .ToListAsync();
+
+            return new PaginaResultadoDto<UsuarioListaResponseDto>
+            {
+                Items = items,
+                PageNumber = paginaSegura,
+                PageSize = tamanoSeguro,
+                TotalCount = totalCount
+            };
+        }
+
         // Método centralizado para inactivar cualquier usuario (Borrado Lógico)
         public async Task<bool> InactivarUsuarioAsync(int idUsuario)
         {
