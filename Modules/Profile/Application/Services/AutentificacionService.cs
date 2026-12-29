@@ -12,11 +12,16 @@ namespace Modules.Profile.Application.Services
     {
         private readonly PerfilDbContext _context;
         private readonly ICurrentUserService _currentUserService;
+        private readonly IJwtTokenService _jwtTokenService;
 
-        public AutentificacionService(PerfilDbContext context, ICurrentUserService currentUserService)
+        public AutentificacionService(
+            PerfilDbContext context,
+            ICurrentUserService currentUserService,
+            IJwtTokenService jwtTokenService)
         {
             _context = context;
             _currentUserService = currentUserService;
+            _jwtTokenService = jwtTokenService;
         }
 
         public async Task<UsuarioLoginResponseDto?> LoginAsync(LoginDto dto)
@@ -61,7 +66,7 @@ namespace Modules.Profile.Application.Services
                 .Replace("  ", " ")
                 .Trim();
 
-            return new UsuarioLoginResponseDto
+            var response = new UsuarioLoginResponseDto
             {
                 IdUsuario = usuario.IdUsuario,
                 NombreCompleto = nombreCompleto,
@@ -74,6 +79,12 @@ namespace Modules.Profile.Application.Services
                     ProgramaNombre = ur.Programa?.Nombre
                 }).ToList()
             };
+
+            var (token, expiresAtUtc) = _jwtTokenService.GenerateToken(response, usuario.IdentityProviderId);
+            response.AccessToken = token;
+            response.ExpiresAtUtc = expiresAtUtc;
+
+            return response;
         }
     }
 }
