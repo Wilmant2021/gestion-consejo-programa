@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -68,6 +69,80 @@ namespace Plataforma.Modules.Requests.Api.Controllers
             {
                 return BadRequest(new { message = ex.Message });
             }
+        }
+
+        [HttpGet("mias")]
+        [Authorize(Roles = "Estudiante")]
+        [ProducesResponseType(typeof(ResultadoPaginadoDto<SolicitudDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult<ResultadoPaginadoDto<SolicitudDto>>> ObtenerMisSolicitudes(
+            [FromQuery] FiltroSolicitudesDto filtro)
+        {
+            int idUsuario = await ResolverIdUsuarioActualAsync();
+            if (idUsuario <= 0)
+                return Unauthorized(new { message = "No se pudo identificar al usuario autenticado." });
+
+            try
+            {
+                var resultado = await _solicitudService.ObtenerMisSolicitudesAsync(idUsuario, filtro);
+                return Ok(resultado);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+        }
+
+        [HttpGet]
+        [Authorize(Roles = "Coordinación,Dirección,Consejo de Programa,Administrador")]
+        [ProducesResponseType(typeof(ResultadoPaginadoDto<SolicitudDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult<ResultadoPaginadoDto<SolicitudDto>>> ConsultarSolicitudes(
+            [FromQuery] FiltroSolicitudesDto filtro)
+        {
+            int idUsuario = await ResolverIdUsuarioActualAsync();
+            if (idUsuario <= 0)
+                return Unauthorized(new { message = "No se pudo identificar al usuario autenticado." });
+
+            string rolActivo = ResolverRolActivo();
+            var resultado = await _solicitudService.ConsultarSolicitudesAsync(idUsuario, rolActivo, filtro);
+            return Ok(resultado);
+        }
+
+        [HttpGet("{id:int}")]
+        [ProducesResponseType(typeof(SolicitudDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<ActionResult<SolicitudDto>> ObtenerPorId(int id)
+        {
+            int idUsuario = await ResolverIdUsuarioActualAsync();
+            if (idUsuario <= 0)
+                return Unauthorized(new { message = "No se pudo identificar al usuario autenticado." });
+
+            string rolActivo = ResolverRolActivo();
+
+            try
+            {
+                var solicitud = await _solicitudService.ObtenerSolicitudPorIdAsync(id, idUsuario, rolActivo);
+                if (solicitud == null)
+                    return NotFound(new { message = $"No se encontró la solicitud con id {id}." });
+
+                return Ok(solicitud);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+        }
+
+        private string ResolverRolActivo()
+        {
+            return User.FindFirstValue(ClaimTypes.Role)
+                ?? User.FindFirstValue("role")
+                ?? string.Empty;
         }
 
         private async Task<int> ResolverIdUsuarioActualAsync()

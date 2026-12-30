@@ -124,6 +124,181 @@ namespace Modules.Requests.Application.Services
             };
         }
 
+        public async Task<ResultadoPaginadoDto<SolicitudDto>> ObtenerMisSolicitudesAsync(
+            int idUsuarioAutenticado,
+            FiltroSolicitudesDto? filtro)
+        {
+            int idEstudiante = await ObtenerIdEstudianteValidadoAsync(idUsuarioAutenticado);
+
+            var query = ConstruirQueryBase()
+                .Where(s => s.IdEstudiante == idEstudiante);
+
+            return await AplicarFiltrosYPaginarAsync(query, filtro, forzarIdEstudiante: idEstudiante);
+        }
+
+        public async Task<ResultadoPaginadoDto<SolicitudDto>> ConsultarSolicitudesAsync(
+            int idUsuarioAutenticado,
+            string rolActivo,
+            FiltroSolicitudesDto? filtro)
+        {
+            int? idEstudianteForzado = null;
+
+            if (string.Equals(rolActivo, "Estudiante", StringComparison.OrdinalIgnoreCase))
+            {
+                idEstudianteForzado = await ObtenerIdEstudianteValidadoAsync(idUsuarioAutenticado);
+            }
+
+            var query = ConstruirQueryBase();
+
+            if (idEstudianteForzado.HasValue)
+            {
+                query = query.Where(s => s.IdEstudiante == idEstudianteForzado.Value);
+            }
+
+            return await AplicarFiltrosYPaginarAsync(query, filtro, forzarIdEstudiante: idEstudianteForzado);
+        }
+
+        public async Task<SolicitudDto?> ObtenerSolicitudPorIdAsync(
+            int idSolicitud,
+            int idUsuarioAutenticado,
+            string rolActivo)
+        {
+            var solicitud = await ConstruirQueryBase()
+                .FirstOrDefaultAsync(s => s.IdSolicitud == idSolicitud);
+
+            if (solicitud == null)
+                return null;
+
+            if (string.Equals(rolActivo, "Estudiante", StringComparison.OrdinalIgnoreCase))
+            {
+                int idEstudiante = await ObtenerIdEstudianteValidadoAsync(idUsuarioAutenticado);
+                if (solicitud.IdEstudiante != idEstudiante)
+                    throw new UnauthorizedAccessException("No tienes permiso para consultar esta solicitud.");
+            }
+
+            return MapearADto(solicitud);
+        }
+
+        private IQueryable<Solicitud> ConstruirQueryBase()
+        {
+            return _context.Solicitudes
+                .AsNoTracking()
+                .Include(s => s.SubTipoSolicitud!)
+                    .ThenInclude(st => st.TipoSolicitud)
+                .Include(s => s.Archivos);
+        }
+
+        private static async Task<ResultadoPaginadoDto<SolicitudDto>> AplicarFiltrosYPaginarAsync(
+            IQueryable<Solicitud> query,
+            FiltroSolicitudesDto? filtro,
+            int? forzarIdEstudiante)
+        {
+            filtro ??= new FiltroSolicitudesDto();
+
+            if (forzarIdEstudiante.HasValue)
+            {
+                query = query.Where(s => s.IdEstudiante == forzarIdEstudiante.Value);
+            }
+            else if (filtro.IdEstudiante.HasValue)
+            {
+                query = query.Where(s => s.IdEstudiante == filtro.IdEstudiante.Value);
+            }
+
+            if (filtro.IdSubTipoSolicitud.HasValue)
+                query = query.Where(s => s.IdSubTipoSolicitud == filtro.IdSubTipoSolicitud.Value);
+
+            if (filtro.IdTipoSolicitud.HasValue)
+                query = query.Where(s => s.SubTipoSolicitud != null &&
+                                         s.SubTipoSolicitud.IdTipoSolicitud == filtro.IdTipoSolicitud.Value);
+
+            if (!string.IsNullOrWhiteSpace(filtro.Estado))
+            {
+                string estado = filtro.Estado.Trim();
+                query = query.Where(s => s.Estado == estado);
+            }
+
+            if (filtro.FechaDesdeUtc.HasValue)
+            {
+                DateTime desdeUtc = NormalizarUtc(filtro.FechaDesdeUtc.Value, finDeDia: false);
+                query = query.Where(s => s.FechaCreacion >= desdeUtc);
+            }
+
+            if (filtro.FechaHastaUtc.HasValue)
+            {
+                DateTime hastaUtc = NormalizarUtc(filtro.FechaHastaUtc.Value, finDeDia: true);
+                query = query.Where(s => s.FechaCreacion <= hastaUtc);
+            }
+
+            if (!string.IsNullOrWhiteSpace(filtro.Texto))
+            {
+                string patron = $"%{filtro.Texto.Trim()}%";
+                query = query.Where(s =>
+                    (s.Asunto != null && EF.Functions.Like(s.Asunto, patron)) ||
+                    (s.Descripcion != null && EF.Functions.Like(s.Descripcion, patron)));
+            }
+
+            int pagina = Math.Max(1, filtro.Pagina);
+            int tamano = Math.Clamp(filtro.TamanoPagina, 1, 100);
+
+            int total = await query.CountAsync();
+
+            var items = await query
+                .OrderByDescending(s => s.FechaCreacion)
+                .Skip((pagina - 1) * tamano)
+                .Take(tamano)
+                .Select(s => new SolicitudDto
+                {
+                    IdSolicitud = s.IdSolicitud,
+                    Asunto = s.Asunto,
+                    Estado = s.Estado,
+                    IdEstudiante = s.IdEstudiante,
+                    IdSubTipoSolicitud = s.IdSubTipoSolicitud,
+                    SubTipoNombre = s.SubTipoSolicitud != null ? s.SubTipoSolicitud.Nombre : null,
+                    TipoNombre = s.SubTipoSolicitud != null && s.SubTipoSolicitud.TipoSolicitud != null
+                        ? s.SubTipoSolicitud.TipoSolicitud.Nombre
+                        : null,
+                    FechaCreacion = s.FechaCreacion,
+                    CantidadArchivos = s.Archivos.Count(a => a.Estado == "Activo")
+                })
+                .ToListAsync();
+
+            return new ResultadoPaginadoDto<SolicitudDto>
+            {
+                Items = items,
+                TotalRegistros = total,
+                Pagina = pagina,
+                TamanoPagina = tamano
+            };
+        }
+
+        private static DateTime NormalizarUtc(DateTime fecha, bool finDeDia)
+        {
+            DateTime utc = fecha.Kind switch
+            {
+                DateTimeKind.Utc => fecha,
+                DateTimeKind.Local => fecha.ToUniversalTime(),
+                _ => DateTime.SpecifyKind(fecha, DateTimeKind.Utc)
+            };
+
+            if (utc.TimeOfDay == TimeSpan.Zero && finDeDia)
+                return utc.Date.AddDays(1).AddTicks(-1);
+
+            return utc;
+        }
+
+        private static SolicitudDto MapearADto(Solicitud s) => new()
+        {
+            IdSolicitud = s.IdSolicitud,
+            Asunto = s.Asunto,
+            Estado = s.Estado,
+            IdEstudiante = s.IdEstudiante,
+            IdSubTipoSolicitud = s.IdSubTipoSolicitud,
+            SubTipoNombre = s.SubTipoSolicitud?.Nombre,
+            TipoNombre = s.SubTipoSolicitud?.TipoSolicitud?.Nombre,
+            FechaCreacion = s.FechaCreacion,
+            CantidadArchivos = s.Archivos.Count(a => a.Estado == "Activo")
+        };
+
         private async Task<int> ObtenerIdEstudianteValidadoAsync(int idUsuario)
         {
             if (idUsuario <= 0)
